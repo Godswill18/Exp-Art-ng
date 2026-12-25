@@ -1,0 +1,17 @@
+# Dokploy: create a Compose service with compose path admin/docker-compose.yml, then set the variables under Environment.
+# Both are built into the page, so redeploy after changing them. Add the domain in Dokploy (service "admin", port 8080).
+services:
+  admin:
+    build:
+      context: .
+      args:
+        VITE_API_URL: ${VITE_API_URL:?Set VITE_API_URL}
+        VITE_SITE_URL: ${VITE_SITE_URL:?Set VITE_SITE_URL}
+    restart: unless-stopped
+    expose: ["8080"]
+    security_opt: ["no-new-privileges:true"]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+    networks: [dokploy-network]
+networks:
+  dokploy-network:
+    external: true

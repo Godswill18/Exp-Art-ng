@@ -1,62 +1,52 @@
-import { Suspense, lazy } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { lazy, type ReactElement } from "react";
+import { createBrowserRouter, Link, Navigate, RouterProvider } from "react-router-dom";
 import { Toaster } from "sonner";
+import { Empty } from "@/components/ui";
 import AdminLayout from "@/layouts/AdminLayout";
+import Login from "@/pages/Login";
+import { PATHS } from "@/routes/paths";
 import ProtectedRoute from "@/routes/ProtectedRoute";
 import PublicOnlyRoute from "@/routes/PublicOnlyRoute";
-import { PATHS } from "@/routes/paths";
-import Login from "@/pages/Login";
+import { useCan } from "@/stores/useAuthStore";
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
-const Transactions = lazy(() => import("@/pages/Transactions"));
-const Events = lazy(() => import("@/pages/Events"));
-const Gallery = lazy(() => import("@/pages/Gallery"));
-const FlowOfEvents = lazy(() => import("@/pages/FlowOfEvents"));
-const Messages = lazy(() => import("@/pages/Messages"));
+const ContentList = lazy(() => import("@/pages/ContentList"));
+const ContentEdit = lazy(() => import("@/pages/ContentEdit"));
+const SiteContent = lazy(() => import("@/pages/SiteContent"));
+const SeoIndex = lazy(() => import("@/pages/SeoIndex"));
+const MediaLibrary = lazy(() => import("@/pages/MediaLibrary"));
+const Enquiries = lazy(() => import("@/pages/Enquiries"));
+const Users = lazy(() => import("@/pages/Users"));
+const Audit = lazy(() => import("@/pages/Audit"));
+const Account = lazy(() => import("@/pages/Account"));
 
-function NotFound() {
-  return (
-    <div className="min-h-screen flex flex-col items-center justify-center gap-4">
-      <h1 className="text-2xl font-bold">Page not found</h1>
-      <a href={PATHS.dashboard} className="text-blue-400 hover:underline">
-        Back to dashboard
-      </a>
-    </div>
-  );
+const NotFound = () => <Empty title="Page not found"><Link className="underline" to={PATHS.dashboard}>Back to the dashboard</Link></Empty>;
+function Need({ permission, children }: { permission: string; children: ReactElement }) {
+  return useCan()(permission) ? children : <Empty title="You do not have access to this page">Ask a Super Admin if you need it.</Empty>;
 }
+const need = (permission: string, el: ReactElement) => <Need permission={permission}>{el}</Need>;
 
-function Protected({ children }: { children: React.ReactNode }) {
-  return (
-    <ProtectedRoute>
-      <AdminLayout>
-        <Suspense fallback={<div className="animate-pulse p-6">Loading...</div>}>{children}</Suspense>
-      </AdminLayout>
-    </ProtectedRoute>
-  );
-}
+const router = createBrowserRouter([
+  { path: PATHS.login, element: <PublicOnlyRoute><Login /></PublicOnlyRoute> },
+  {
+    path: "/", element: <ProtectedRoute><AdminLayout /></ProtectedRoute>,
+    children: [
+      { index: true, element: <Navigate to={PATHS.dashboard} replace /> },
+      { path: "dashboard", element: need("dashboard:read", <Dashboard />) },
+      { path: "content/:kind", element: need("content:read", <ContentList />) },
+      { path: "content/:kind/:id", element: need("content:read", <ContentEdit />) },
+      { path: "site/:key", element: need("content:read", <SiteContent />) },
+      { path: "seo", element: need("seo:write", <SeoIndex />) },
+      { path: "media", element: need("media:read", <MediaLibrary />) },
+      { path: "enquiries", element: need("enquiries:read", <Enquiries />) },
+      { path: "users", element: need("users:manage", <Users />) },
+      { path: "audit", element: need("audit:read", <Audit />) },
+      { path: "account", element: <Account /> },
+      { path: "*", element: <NotFound /> },
+    ],
+  },
+]);
 
 export default function App() {
-  return (
-    <BrowserRouter>
-      <Toaster richColors />
-      <Routes>
-        <Route path="/" element={<Navigate to={PATHS.dashboard} replace />} />
-        <Route
-          path={PATHS.login}
-          element={
-            <PublicOnlyRoute>
-              <Login />
-            </PublicOnlyRoute>
-          }
-        />
-        <Route path={PATHS.dashboard} element={<Protected><Dashboard /></Protected>} />
-        <Route path={PATHS.transactions} element={<Protected><Transactions /></Protected>} />
-        <Route path={PATHS.events} element={<Protected><Events /></Protected>} />
-        <Route path={PATHS.gallery} element={<Protected><Gallery /></Protected>} />
-        <Route path={PATHS.flowOfEvents} element={<Protected><FlowOfEvents /></Protected>} />
-        <Route path={PATHS.messages} element={<Protected><Messages /></Protected>} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-    </BrowserRouter>
-  );
+  return <><Toaster richColors position="top-center" /><RouterProvider router={router} /></>;
 }

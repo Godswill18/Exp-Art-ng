@@ -1,8 +1,7 @@
 /**
  * Central API configuration and request helper.
  *
- * - One place for the API base URL (env: VITE_API_URL, with the legacy
- *   VITE_BACKEND_API_URL still honoured so existing deployments keep working).
+ * - One place for the API base URL (env: VITE_API_URL).
  * - Every request is sent with `credentials: "include"` so the backend's
  *   session cookie is used. No bearer token is attached by the frontend.
  * - Failures are normalised into ApiError with a user-safe message.
@@ -14,19 +13,9 @@ function trimSlash(value: string): string {
   return value.replace(/\/+$/, "");
 }
 
-const DEFAULT_PROD_API = "https://api.experiencenigeriaart.com";
-const DEFAULT_DEV_API = "http://localhost:5000";
-
-export const API_URL: string = trimSlash(
-  env.VITE_API_URL ||
-    env.VITE_BACKEND_API_URL ||
-    (env.DEV ? DEFAULT_DEV_API : DEFAULT_PROD_API)
-);
-
-/** Base URL that uploaded images are served from. Defaults to the API host. */
-export const IMAGE_BASE_URL: string = trimSlash(
-  env.VITE_IMAGE_URL || env.VITE_BACKEND_IMAGE_URL || API_URL
-);
+/** The build refuses to run without VITE_API_URL (see vite.config.ts); this default is for `npm run dev`. */
+export const API_URL: string = trimSlash(env.VITE_API_URL || (env.DEV ? "http://localhost:8000" : ""));
+export const SITE_URL: string = trimSlash(env.VITE_SITE_URL || (env.DEV ? "http://localhost:3217" : ""));
 
 export type ApiErrorKind =
   | "network"
@@ -40,12 +29,15 @@ export type ApiErrorKind =
 export class ApiError extends Error {
   readonly status: number;
   readonly kind: ApiErrorKind;
+  /** Extra information from the API: per-field errors, or where an image is used. */
+  readonly details: unknown;
 
-  constructor(message: string, status: number, kind: ApiErrorKind) {
+  constructor(message: string, status: number, kind: ApiErrorKind, details?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.kind = kind;
+    this.details = details;
   }
 }
 
@@ -53,7 +45,7 @@ function kindFromStatus(status: number): ApiErrorKind {
   if (status === 401) return "unauthorized";
   if (status === 403) return "forbidden";
   if (status === 404) return "not_found";
-  if (status === 400 || status === 409 || status === 422) return "validation";
+  if ([400, 409, 413, 415, 422, 429].includes(status)) return "validation";
   if (status >= 500) return "server";
   return "unknown";
 }
@@ -144,7 +136,7 @@ export async function apiRequest<T = unknown>(
       unauthorizedHandler?.();
     }
     const message = pickServerMessage(parsed, response.status) ?? FALLBACK_MESSAGES[kind];
-    throw new ApiError(message, response.status, kind);
+    throw new ApiError(message, response.status, kind, (parsed as { details?: unknown } | null)?.details);
   }
 
   return parsed as T;
@@ -154,4 +146,10 @@ export async function apiRequest<T = unknown>(
 export function getErrorMessage(error: unknown, fallback = FALLBACK_MESSAGES.unknown): string {
   if (error instanceof ApiError) return error.message;
   return fallback;
+}
+
+/** Field errors from the API, keyed by path ("hero.heading"). */
+export function fieldErrors(error: unknown): Record<string, string> {
+  const list = error instanceof ApiError && Array.isArray(error.details) ? error.details : [];
+  return Object.fromEntries(list.filter((d) => d?.field).map((d) => [String(d.field), String(d.message)]));
 }

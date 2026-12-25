@@ -7,6 +7,7 @@ export interface AuthUser {
   email: string;
   name?: string;
   role?: string;
+  permissions?: string[];
 }
 
 /**
@@ -32,32 +33,18 @@ interface AuthState {
   expireSession: () => void;
 }
 
-/**
- * Optional UI-level role gate (VITE_ALLOWED_ROLES="admin,superadmin").
- * Empty means "no frontend role check": the backend is the only authority and
- * rejects unauthorised API calls regardless of what this UI shows.
- */
-const ALLOWED_ROLES = (import.meta.env.VITE_ALLOWED_ROLES ?? "")
-  .split(",")
-  .map((r: string) => r.trim().toLowerCase())
-  .filter(Boolean);
-
-function roleAllowed(user: AuthUser): boolean {
-  if (ALLOWED_ROLES.length === 0) return true;
-  return !!user.role && ALLOWED_ROLES.includes(user.role.toLowerCase());
-}
-
 function toUser(data: unknown): AuthUser | null {
   if (!data || typeof data !== "object") return null;
   const raw = data as Record<string, unknown>;
-  const nested = (raw.user && typeof raw.user === "object" ? raw.user : raw) as Record<string, unknown>;
+  const nested = (raw.data && typeof raw.data === "object" ? raw.data : raw) as Record<string, unknown>;
   if (typeof nested.email !== "string") return null;
   const id = nested._id ?? nested.id;
   return {
     id: typeof id === "string" ? id : "",
     email: nested.email,
-    name: typeof nested.name === "string" ? nested.name : undefined,
+    name: [nested.firstName, nested.lastName].filter((v) => typeof v === "string").join(" ") || undefined,
     role: typeof nested.role === "string" ? nested.role : undefined,
+    permissions: Array.isArray(nested.permissions) ? nested.permissions.map(String) : [],
   };
 }
 
@@ -84,9 +71,9 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     try {
       const user = toUser(await authService.login(credentials));
       if (!user) throw new ApiError("Unexpected response from the server.", 200, "unknown");
-      if (!roleAllowed(user)) {
+      if (!user.role) {
         await authService.logout().catch(() => undefined);
-        throw new ApiError("This account is not permitted to use the admin dashboard.", 403, "forbidden");
+        throw new ApiError("This account has no role yet. Ask a Super Admin to give you access.", 403, "forbidden");
       }
       set({ user, status: "authenticated", loading: false });
       return { success: true, message: "Login successful" };
@@ -103,7 +90,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     sessionCheck = (async () => {
       try {
         const user = toUser(await authService.me());
-        if (!user || !roleAllowed(user)) throw new ApiError("No active session.", 401, "unauthorized");
+        if (!user?.role) throw new ApiError("No active session.", 401, "unauthorized");
         set({ user, status: "authenticated", loading: false });
         return true;
       } catch (error) {
@@ -144,3 +131,9 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 // Any 401 from an authenticated API call ends the session in the UI.
 setUnauthorizedHandler(() => useAuthStore.getState().expireSession());
 clearLegacyAuthStorage();
+
+/** Hides what the signed-in person cannot use. The API enforces the same rules on every request. */
+export const useCan = () => {
+  const permissions = useAuthStore((s) => s.user?.permissions) ?? [];
+  return (permission: string) => permissions.includes("*") || permissions.includes(permission);
+};

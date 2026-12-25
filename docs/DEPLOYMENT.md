@@ -1,5 +1,8 @@
 # Deployment (nothing is deployed automatically)
 
+> **Current setup:** the public site is now the separate `art-exp` repository, and everything runs on Dokploy. Follow `docs/DEPLOYMENT.md` there. The notes below describe the earlier Vercel setup and the old `client/` app.
+
+
 ## Vercel – two projects, one Git repository
 | | Client | Admin |
 |---|---|---|
