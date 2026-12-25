@@ -1,13 +1,9 @@
 import { apiRequest } from "@/lib/api";
 
-/** Raw auth payloads; the token (if any) is deliberately never read. */
+const quiet = { suppressUnauthorizedHandler: true };
 export const authService = {
-  login: (credentials: { email: string; password: string }) =>
-    apiRequest<unknown>("/api/auth/login", {
-      method: "POST",
-      json: credentials,
-      suppressUnauthorizedHandler: true,
-    }),
-  me: () => apiRequest<unknown>("/api/auth/me", { suppressUnauthorizedHandler: true }),
-  logout: () => apiRequest("/api/auth/logout", { method: "POST", suppressUnauthorizedHandler: true }),
+  login: (credentials: { email: string; password: string }) => apiRequest<unknown>("/api/v1/auth/login", { method: "POST", json: credentials, ...quiet }),
+  me: () => apiRequest<unknown>("/api/v1/auth/me", quiet),
+  logout: () => apiRequest("/api/v1/auth/logout", { method: "POST", ...quiet }),
+  changePassword: (body: { currentPassword: string; newPassword: string }) => apiRequest("/api/v1/auth/change-password", { method: "POST", json: body }),
 };

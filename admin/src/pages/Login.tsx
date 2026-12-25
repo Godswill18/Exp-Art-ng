@@ -1,89 +1,41 @@
-import { useAuthStore } from "@/stores/useAuthStore";
-import React, { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
-import { PATHS } from "@/routes/paths";
+import { Notice } from "@/components/ui";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { PATHS } from "@/routes/paths";
+import { useAuthStore } from "@/stores/useAuthStore";
 
 export default function Login() {
   useDocumentTitle("Sign in");
-  const loginAdmin = useAuthStore((state) => state.loginAdmin);
+  const login = useAuthStore((s) => s.loginAdmin);
   const navigate = useNavigate();
-  const [formData, setFormData] = useState({ email: "", password: "" });
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-  };
-
-  const handleLogin = async (e: React.FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
-
-    try {
-      const result = await loginAdmin({
-        email: formData.email,
-        password: formData.password,
-      });
-
-      if (result.success) {
-        navigate(PATHS.dashboard, { replace: true });
-      } else {
-        toast.error(result.message, {
-          position: "top-center",
-          duration: 3000,
-        });
-      }
-    } catch {
-      toast.error("An unexpected error occurred. Please try again.", {
-        position: "top-center",
-        duration: 3000,
-      });
-    } finally {
-      setIsLoading(false);
-    }
+    setBusy(true); setError("");
+    const r = await login({ email, password });
+    setBusy(false);
+    if (r.success) navigate(PATHS.dashboard, { replace: true }); else { setError(r.message); setPassword(""); }
   };
 
   return (
-    <div className="bg-gradient-to-br from-black via-gray-900 to-emerald-900 flex items-center justify-center min-h-screen">
-      <div className="bg-white p-8 rounded-xl shadow-lg w-full max-w-md">
-        <h2 className="text-2xl font-bold text-center mb-6 text-black">Login Admin</h2>
-        <form onSubmit={handleLogin} className="space-y-4">
-          <input
-            type="email"
-            name="email"
-            autoComplete="username"
-            placeholder="Email"
-            value={formData.email}
-            onChange={handleInputChange}
-            className="w-full border border-gray-300 rounded-lg px-4 py-2 text-black"
-            required
-          />
-          <input
-            type="password"
-            name="password"
-            autoComplete="current-password"
-            placeholder="Password"
-            value={formData.password}
-            onChange={handleInputChange}
-            className="w-full border border-gray-300 rounded-lg px-4 py-2 text-black"
-            required
-          />
-          <button
-            type="submit"
-            disabled={isLoading}
-            className={`w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700 ${
-              isLoading ? "opacity-50 cursor-not-allowed" : ""
-            }`}
-          >
-            {isLoading ? "Logging in..." : "Login"}
-          </button>
+    <main className="on-dark grid min-h-dvh place-items-center bg-ink p-4">
+      <div className="w-full max-w-sm">
+        <img src="/lockup.png" alt="Experience Nigeria Art Tour" className="mx-auto mb-8 h-24" />
+        <form onSubmit={submit} className="rounded-lg bg-white p-6">
+          <h1 className="mb-5 text-2xl">Sign in</h1>
+          {error && <Notice>{error}</Notice>}
+          <label className="label" htmlFor="email">Email</label>
+          <input id="email" type="email" className="input mb-4" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <label className="label" htmlFor="password">Password</label>
+          <input id="password" type="password" className="input mb-6" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <button type="submit" className="btn-primary w-full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
         </form>
       </div>
-    </div>
+    </main>
   );
 }
